@@ -19,6 +19,17 @@
     </template>
 
     <div class="flex h-[70dvh] max-h-[70dvh] flex-col overflow-hidden">
+      <div
+        v-if="managerAvailable && routingDomain"
+        class="px-4 pt-3"
+      >
+        <button
+          class="btn btn-sm"
+          @click="createRoutingRule"
+        >
+          {{ $t('managerRouteDomain') }}
+        </button>
+      </div>
       <div class="m-2 mb-0 shrink-0">
         <SegmentedControl
           block
@@ -172,6 +183,10 @@
 </template>
 
 <script setup lang="ts">
+import { managerAvailable } from '@/api/manager'
+import { getConnectionHostname } from '@/helper'
+import { ROUTE_NAME } from '@/constant'
+import { useRouter } from 'vue-router'
 import { getIPInfo, type IPInfo } from '@/api/geoip'
 import { can } from '@/assembly/backend'
 import { getConnectionDisplayValue } from '@/assembly/connections'
@@ -206,6 +221,16 @@ import ProxyIcon from '../proxies/ProxyIcon.vue'
 const KEY = CONNECTIONS_TABLE_ACCESSOR_KEY
 
 const { infoConn, connectionDetailModalShow } = useConnections()
+const router = useRouter()
+const routingDomain = computed(() => {
+  if (!infoConn.value) return ''
+  const host = getConnectionHostname(infoConn.value)
+  return host && !ipaddr.isValid(host) ? host : ''
+})
+const createRoutingRule = () => {
+  connectionDetailModalShow.value = false
+  router.push({ name: ROUTE_NAME.manager, query: { domain: routingDomain.value } })
+}
 const { t } = useI18n()
 const details = ref<IPInfo | null>(null)
 const selectedProxy = ref('')

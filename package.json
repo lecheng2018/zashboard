@@ -5,6 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "build:manager": "sh scripts/build-manager.sh",
+    "test:manager": "node test/manager.mjs",
     "build": "vite build",
     "build:cdn-fonts": "FONT=cdn vite build",
     "build:firasans-only": "FONT=firasans vite build",
