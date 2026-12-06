@@ -29,3 +29,7 @@ coverage
 *.sw?
 
 *.tsbuildinfo
+/.cache/
+/.tools/
+/manager/zashboard-manager
+/release/
