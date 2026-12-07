@@ -14,14 +14,9 @@ Browser support
 - Safari 16.4 (released March 2023)
 - Not supported on iOS 16.4 jailbroken version.
 
-## **Online**
-
-即将下线
-Going offline soon
-
 ## **Download**
 
-You can download the zashboard files here:
+本 fork 不单独发布安装包；含配置管理能力的产物请按下方「构建与启动」生成。以下官方面板包由上游 [Zephyruso/zashboard](https://github.com/Zephyruso/zashboard) 提供，**不包含**本仓库的 `zashboard-manager` 管理能力：
 
 > [!WARNING]
 > Support for sing-box has been removed. [Learn more about this
@@ -89,7 +84,9 @@ pnpm build:manager
 
 4. 打开 `http://127.0.0.1:9091/ui/`。在面板连接设置中填写**管理器**的地址、端口 `9091` 和管理令牌，而非裸核的端口与密钥。如需局域网访问，将 `-listen` 改为可信 LAN 地址；优先使用同源 HTTPS 反向代理，转发 WebSocket，不要暴露到公网。
 
-`-core-token-file` 可省略，此时使用管理令牌访问 Mihomo。`-state-dir` 默认 `/opt/mihomo/.zashboard-manager`。管理器需要读写配置所在目录、工作目录和状态目录，且 `-workdir` 必须与核心的 `-d` 一致。请在核心可用后启动管理器，并自行配置所用系统的进程守护。
+`-core-token-file` 可省略，此时使用管理令牌访问 Mihomo。`-state-dir` 默认为 `-workdir` 目录下的 `.zashboard-manager`。管理器需要读写配置所在目录、工作目录和状态目录，且 `-workdir` 必须与核心的 `-d` 一致。请在核心可用后启动管理器，并自行配置所用系统的进程守护。
+
+注意：给原本无 `secret` 的 Mihomo 新增 `secret` 时，热重载（`PUT /configs`）**不会启用鉴权**，必须完整重启核心进程才生效。验证方式是访问未鉴权的 `/proxies`，返回 `401` 才算锁上（`/version` 与 `/configs` 本身免鉴权，不能用来判断）。
 
 ### 使用与恢复
 
@@ -116,7 +113,7 @@ MANAGER_BIN="$PWD/release/zashboard-manager-linux-amd64" \
 pnpm test:setup
 ```
 
-集成测试只使用临时配置、回环地址和独立进程，验证真实提供商/策略组、规则匹配流量、草稿、校验拒绝、恢复、重启持久化、冲突及桌面/手机界面。运行测试需要已构建的 `dist/` 和可用的 Chrome；截图输出至 `.cache/`。
+集成测试只使用临时配置、回环地址和独立进程，验证真实提供商/策略组、规则匹配流量、草稿、校验拒绝、恢复、重启持久化、冲突及桌面/手机界面。运行测试需要已构建的 `dist/` 和可用的 Chrome；截图输出至 `.cache/`。未设置 `MANAGER_BIN` 时测试默认使用 `.tools/zashboard-manager`，重跑 `scripts/build-manager.sh` 后需把最新产物同步到该路径，否则测的是旧构建的行为。
 
 ## Tips
 
