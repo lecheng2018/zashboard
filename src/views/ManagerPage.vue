@@ -40,6 +40,13 @@
             {{ $t('managerImport') }}
           </button>
         </div>
+        <p
+          v-if="emptyGroups.length"
+          role="alert"
+          class="text-warning text-sm break-words"
+        >
+          {{ $t('managerEmptyGroups', { groups: emptyGroups.join('、') }) }}
+        </p>
         <div class="flex flex-wrap gap-2">
           <button
             class="btn btn-sm"
@@ -365,6 +372,7 @@
         :original-name="editorName"
         :value="editorValue"
         :provider-names="Object.keys(model?.providers || {})"
+        :groups="model?.groups || []"
         :save-error="editorError"
         @save="saveObject"
       />
@@ -422,6 +430,23 @@ const tabs = [
 ]
 const dirty = computed(() => !!model.value && JSON.stringify(model.value) !== baseline.value)
 const blocked = computed(() => busy.value || !!state.value?.conflict)
+const emptyGroups = computed(() => {
+  if (!model.value) return []
+  const hasProviders = Object.keys(model.value.providers).length > 0
+  return model.value.groups
+    .filter((group) => {
+      const uses = Array.isArray(group.use) ? group.use : []
+      const members = Array.isArray(group.proxies) ? group.proxies : []
+      return (
+        !uses.some((name) => Object.hasOwn(model.value!.providers, String(name))) &&
+        members.length === 0 &&
+        group['include-all'] !== true &&
+        group['include-all-proxies'] !== true &&
+        !(group['include-all-providers'] === true && hasProviders)
+      )
+    })
+    .map((group) => String(group.name))
+})
 const rule = ref<ManagedRule>({ type: 'DOMAIN-SUFFIX', value: '', target: 'DIRECT', enabled: true })
 const category = ref<ManagedCategory>({ name: '', provider: '', target: 'DIRECT', enabled: true })
 const editingRule = ref<ManagedRule>()
@@ -554,7 +579,7 @@ const editObject = (name: string) => {
   editorValue.value = objectEntries.value.find(([key]) => key === name)?.[1] || {}
   editorOpen.value = true
 }
-const saveObject = (name: string, value: ManagedObject) => {
+const saveObject = (name: string, value: ManagedObject, groups: string[]) => {
   if (!model.value || blocked.value) return
   const exists = objectEntries.value.some(([key]) => key === name)
   if (!editorName.value && exists) {
@@ -569,14 +594,44 @@ const saveObject = (name: string, value: ManagedObject) => {
     const key = editorKind.value === 'provider' ? 'providers' : 'ruleProviders'
     model.value[key] = { ...model.value[key], [name]: value }
   }
+  if (editorKind.value === 'provider') {
+    model.value.groups = model.value.groups.map((group) => {
+      if (group['include-all'] === true || group['include-all-providers'] === true) return group
+      const uses = Array.isArray(group.use) ? group.use : []
+      if (groups.includes(String(group.name)))
+        return { ...group, use: uses.includes(name) ? uses : [...uses, name] }
+      return uses.includes(name) ? { ...group, use: uses.filter((item) => item !== name) } : group
+    })
+    message.value = t('managerProviderLinked', { count: groups.length })
+  }
+  error.value = ''
   editorOpen.value = false
 }
 const deleteObject = (name: string) => {
-  if (!model.value || !window.confirm(t('managerDeleteConfirm'))) return
+  if (!model.value || blocked.value) return
+  const provider = tab.value === 'providers'
+  const groups = provider
+    ? model.value.groups.filter((group) => Array.isArray(group.use) && group.use.includes(name))
+    : []
+  const confirmation = provider
+    ? t('managerDeleteProviderConfirm', {
+        name,
+        groups: groups.map((group) => String(group.name)).join('、') || t('managerNoGroups'),
+      })
+    : t('managerDeleteConfirm')
+  if (!window.confirm(confirmation)) return
   if (tab.value === 'groups')
     model.value.groups = model.value.groups.filter((item) => item.name !== name)
-  else
-    delete (tab.value === 'ruleProviders' ? model.value.ruleProviders : model.value.providers)[name]
+  else if (provider) {
+    delete model.value.providers[name]
+    model.value.groups = model.value.groups.map((group) =>
+      Array.isArray(group.use) && group.use.includes(name)
+        ? { ...group, use: group.use.filter((item) => item !== name) }
+        : group,
+    )
+    message.value = t('managerProviderUnlinked', { count: groups.length })
+  } else delete model.value.ruleProviders[name]
+  error.value = ''
 }
 const resetRule = () => {
   editingRule.value = undefined

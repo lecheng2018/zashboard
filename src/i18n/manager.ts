@@ -25,6 +25,18 @@ const zh = {
   managerConfirmImport: '确认重新导入？管理草稿将被清除，当前生效配置成为新的基础配置。',
   managerConfirmDiscard: '放弃页面上尚未保存的修改？',
   managerDeleteConfirm: '确认删除此项？若仍被引用，保存或校验时会拒绝。',
+  managerDeleteProviderConfirm:
+    '删除代理提供商“{name}”？将自动从以下策略组解除引用：{groups}。不会删除策略组或分流规则，校验并应用后才生效。',
+  managerNoGroups: '无显式引用',
+  managerProviderGroups: '关联策略组',
+  managerProviderGroupsHint:
+    '新增时默认关联已使用提供商的组和空组；纯手动节点组默认不选。可在这里一次调整，保存后自动同步引用。',
+  managerAutomaticProviders: '自动包含全部提供商',
+  managerMissingProvider: '已缺失，可取消勾选',
+  managerProviderLinked: '已同步 {count} 个策略组的提供商关联，尚未应用。',
+  managerProviderUnlinked: '已删除提供商并自动解除 {count} 个策略组引用，尚未应用。',
+  managerEmptyGroups:
+    '以下策略组已无节点或可用的提供商引用：{groups}。请先添加提供商／节点；不会自动改成直连，应用仍需通过 Mihomo 校验。',
   managerAdd: '添加',
   managerEdit: '编辑',
   managerName: '名称',
@@ -90,6 +102,18 @@ const en: typeof zh = {
   managerConfirmDiscard: 'Discard unsaved changes on this page?',
   managerDeleteConfirm:
     'Delete this item? Referenced entries will be rejected when saving or validating.',
+  managerDeleteProviderConfirm:
+    'Delete proxy provider "{name}"? Its references will be removed from these groups: {groups}. Groups and routing rules will be kept. Changes take effect only after applying.',
+  managerNoGroups: 'No explicit references',
+  managerProviderGroups: 'Linked proxy groups',
+  managerProviderGroupsHint:
+    'New providers default to groups already using providers and empty groups; manual-only groups stay unselected. Adjust links here to update all references at once.',
+  managerAutomaticProviders: 'Automatically includes all providers',
+  managerMissingProvider: 'Missing; uncheck to remove',
+  managerProviderLinked: 'Provider links synchronized for {count} groups; not applied yet.',
+  managerProviderUnlinked: 'Provider deleted and unlinked from {count} groups; not applied yet.',
+  managerEmptyGroups:
+    'These groups have no proxies or existing provider references: {groups}. Add a provider or proxy first. No DIRECT fallback is added; applying still requires Mihomo validation.',
   managerAdd: 'Add',
   managerEdit: 'Edit',
   managerName: 'Name',
