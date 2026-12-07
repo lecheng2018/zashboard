@@ -271,6 +271,18 @@ try {
   await request('/manager/draft', { revision: stale.revision, model }, 409)
   console.log('PASS external modification and stale-tab conflict protection')
 
+  model.groups.push(
+    { name: 'ProviderOnly', type: 'select', use: ['Subscription'] },
+    { name: 'AnotherProviderGroup', type: 'select', proxies: ['DIRECT'], use: ['Subscription'] },
+    {
+      name: 'AutomaticProviders',
+      type: 'select',
+      proxies: ['DIRECT'],
+      'include-all-providers': true,
+    },
+  )
+  await update('apply', model)
+
   const debuggingPort = await findFreePort()
   chrome = await launchChrome({
     port: debuggingPort,
@@ -316,6 +328,18 @@ try {
     page.evaluate(
       `(() => { const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw new Error('field missing');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));})()`,
     )
+  const articleAction = (name, text) =>
+    page.evaluate(
+      `(() => { const article=[...document.querySelectorAll('section article')].find(el=>el.querySelector('.font-medium')?.textContent.trim()===${JSON.stringify(name)});const button=[...article.querySelectorAll('button')].find(el=>el.textContent.trim()===${JSON.stringify(text)});button.click();})()`,
+    )
+  const waitIdle = async () => {
+    assert.notEqual(
+      await waitFor(() => page.evaluate(`!document.querySelector('main .loading')`)),
+      null,
+      'manager did not become idle',
+    )
+    await sleep(100)
+  }
   await click('Add')
   assert.ok(
     await page.evaluate(
@@ -353,9 +377,22 @@ try {
     null,
   )
   await fill('.modal-open form input', 'BrowserProvider')
+  const providerGroupOptions = await page.evaluate(
+    `[...document.querySelectorAll('.modal-open fieldset input')].map(el=>({name:el.value,checked:el.checked,disabled:el.disabled}))`,
+  )
+  for (const name of ['Managed', 'ProviderOnly', 'AnotherProviderGroup', 'AutomaticProviders'])
+    assert.ok(
+      providerGroupOptions.find((item) => item.name === name)?.checked,
+      `${name} was not linked by default`,
+    )
+  assert.equal(providerGroupOptions.find((item) => item.name === 'Main').checked, false)
+  assert.equal(
+    providerGroupOptions.find((item) => item.name === 'AutomaticProviders').disabled,
+    true,
+  )
   await fill('.modal-open form input[type="url"]', fixtureURL + '/subscription')
   await page.evaluate(
-    `(() => {const c=document.querySelector('.modal-open input[type="checkbox"]');if(c.checked)c.click()})()`,
+    `(() => {const c=document.querySelector('.modal-open input[type="checkbox"]:not(fieldset input)');if(c.checked)c.click()})()`,
   )
   await page.evaluate(`document.querySelector('.modal-open form').requestSubmit()`)
   assert.notEqual(
@@ -375,6 +412,85 @@ try {
     await page.evaluate(`document.querySelector('main').textContent`),
   )
   assert.ok((await request('/providers/proxies')).providers.BrowserProvider)
+  await waitIdle()
+  let linked = (await state()).model
+  for (const name of ['Managed', 'ProviderOnly', 'AnotherProviderGroup'])
+    assert.ok(linked.groups.find((group) => group.name === name).use.includes('BrowserProvider'))
+  assert.ok(!linked.groups.find((group) => group.name === 'Main').use)
+  assert.ok(!linked.groups.find((group) => group.name === 'AutomaticProviders').use)
+  await articleAction('BrowserProvider', 'Edit')
+  await page.evaluate(`document.querySelector('.modal-open input[value="Main"]').click()`)
+  await page.evaluate(
+    `document.querySelector('.modal-open input[value="AnotherProviderGroup"]').click()`,
+  )
+  await page.evaluate(`document.querySelector('.modal-open form').requestSubmit()`)
+  await click('Save draft')
+  await waitIdle()
+  linked = (await state()).model
+  assert.deepEqual(linked.groups.find((group) => group.name === 'Main').use, ['BrowserProvider'])
+  assert.deepEqual(linked.groups.find((group) => group.name === 'AnotherProviderGroup').use, [
+    'Subscription',
+  ])
+  await page.evaluate(`window.confirm=()=>false`)
+  await articleAction('BrowserProvider', 'Delete')
+  await click('Save draft')
+  await waitIdle()
+  assert.ok((await state()).model.providers.BrowserProvider, 'cancelled deletion removed provider')
+  await page.evaluate(`window.confirm=()=>true`)
+  await articleAction('Subscription', 'Delete')
+  await click('Validate and apply')
+  await waitIdle()
+  linked = (await state()).model
+  assert.ok(!linked.providers.Subscription)
+  assert.ok(linked.groups.every((group) => !group.use?.includes('Subscription')))
+  assert.ok(!(await request('/providers/proxies')).providers.Subscription)
+  assert.ok((await request('/proxies')).proxies.ProviderOnly)
+  await articleAction('BrowserProvider', 'Delete')
+  assert.ok(
+    await page.evaluate(
+      `document.querySelector('main').textContent.includes('ProviderOnly') && document.querySelector('main').textContent.includes('No DIRECT fallback')`,
+    ),
+  )
+  await click('Save draft')
+  await waitIdle()
+  linked = (await state()).model
+  assert.deepEqual(linked.providers, {})
+  assert.ok(linked.groups.every((group) => !group.use?.includes('BrowserProvider')))
+  const beforeEmptyApply = await readFile(config, 'utf8')
+  await click('Validate and apply')
+  await waitIdle()
+  assert.ok(
+    await page.evaluate(
+      `document.querySelector('main').textContent.includes('Mihomo configuration validation failed')`,
+    ),
+  )
+  assert.equal(
+    await readFile(config, 'utf8'),
+    beforeEmptyApply,
+    'empty-group failure changed running configuration',
+  )
+  await click('Add')
+  await fill('.modal-open form input', 'Replacement')
+  for (const name of ['Managed', 'ProviderOnly', 'AnotherProviderGroup', 'Main'])
+    assert.ok(
+      await page.evaluate(`document.querySelector('.modal-open input[value="${name}"]').checked`),
+      `${name} was not relinked`,
+    )
+  await fill('.modal-open form input[type="url"]', fixtureURL + '/subscription')
+  await page.evaluate(
+    `(() => {const c=document.querySelector('.modal-open input[type="checkbox"]:not(fieldset input)');if(c.checked)c.click()})()`,
+  )
+  await page.evaluate(`document.querySelector('.modal-open form').requestSubmit()`)
+  await click('Validate and apply')
+  await waitIdle()
+  linked = (await state()).model
+  for (const name of ['Managed', 'ProviderOnly', 'AnotherProviderGroup', 'Main'])
+    assert.deepEqual(linked.groups.find((group) => group.name === name).use, ['Replacement'])
+  assert.ok((await request('/providers/proxies')).providers.Replacement)
+  assert.ok((await request('/proxies')).proxies.ProviderOnly)
+  console.log(
+    'PASS browser: automatic provider links, bulk edit, cancelled delete, cascading unlink, empty-group safety and replacement apply',
+  )
   await page.screenshot(resolve(root, '.cache/manager-desktop.png'))
   await page.call('Emulation.setDeviceMetricsOverride', {
     width: 390,

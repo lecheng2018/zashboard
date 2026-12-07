@@ -71,6 +71,30 @@
         </label>
       </template>
       <template v-if="kind === 'provider'">
+        <fieldset class="flex flex-wrap gap-3 text-sm">
+          <legend class="mb-2">{{ $t('managerProviderGroups') }}</legend>
+          <p class="text-base-content/60 w-full text-xs">{{ $t('managerProviderGroupsHint') }}</p>
+          <label
+            v-for="group in groups"
+            :key="String(group.name)"
+            class="flex items-center gap-2"
+          >
+            <input
+              v-model="selectedGroups"
+              :value="String(group.name)"
+              :disabled="includesAllProviders(group)"
+              type="checkbox"
+              class="checkbox checkbox-sm"
+            />
+            {{ group.name }}
+            <span
+              v-if="includesAllProviders(group)"
+              class="text-base-content/60 text-xs"
+            >
+              {{ $t('managerAutomaticProviders') }}
+            </span>
+          </label>
+        </fieldset>
         <label class="flex flex-col gap-1 text-sm">
           {{ $t('managerFilter') }}
           <input
@@ -111,7 +135,7 @@
         <fieldset class="flex flex-wrap gap-3 text-sm">
           <legend class="mb-2">{{ $t('managerUses') }}</legend>
           <label
-            v-for="provider in providerNames"
+            v-for="provider in availableProviders"
             :key="provider"
             class="flex items-center gap-2"
           >
@@ -122,6 +146,12 @@
               class="checkbox checkbox-sm"
             />
             {{ provider }}
+            <span
+              v-if="!providerNames.includes(provider)"
+              class="text-warning text-xs"
+            >
+              {{ $t('managerMissingProvider') }}
+            </span>
           </label>
         </fieldset>
         <label
@@ -197,9 +227,12 @@ const props = defineProps<{
   originalName: string
   value: ManagedObject
   providerNames: string[]
+  groups: ManagedObject[]
   saveError?: string
 }>()
-const emit = defineEmits<{ save: [name: string, value: ManagedObject] }>()
+const emit = defineEmits<{
+  save: [name: string, value: ManagedObject, groups: string[]]
+}>()
 const open = defineModel<boolean>()
 const { t } = useI18n()
 const name = ref('')
@@ -212,6 +245,10 @@ const health = ref(true)
 const testURL = ref('https://www.gstatic.com/generate_204')
 const members = ref('')
 const uses = ref<string[]>([])
+const selectedGroups = ref<string[]>([])
+const availableProviders = computed(() => [...new Set([...props.providerNames, ...uses.value])])
+const includesAllProviders = (group: ManagedObject) =>
+  group['include-all'] === true || group['include-all-providers'] === true
 const behavior = ref('domain')
 const format = ref('yaml')
 const advanced = ref('{}')
@@ -247,6 +284,17 @@ watch(open, (value) => {
   )
   members.value = ((item.proxies || []) as string[]).join('\n')
   uses.value = [...((item.use || []) as string[])]
+  selectedGroups.value = props.groups
+    .filter((group) => {
+      const providers = Array.isArray(group.use) ? group.use : []
+      return (
+        includesAllProviders(group) ||
+        (props.originalName
+          ? providers.includes(props.originalName)
+          : Array.isArray(group.use) || !Array.isArray(group.proxies) || group.proxies.length === 0)
+      )
+    })
+    .map((group) => String(group.name))
   behavior.value = String(item.behavior || 'domain')
   format.value = String(item.format || 'yaml')
   const extra = { ...item }
@@ -293,7 +341,7 @@ const save = () => {
       } else Object.assign(item, { behavior: behavior.value, format: format.value })
     }
     if (!name.value.trim()) throw new Error(t('managerRequired'))
-    emit('save', name.value.trim(), item)
+    emit('save', name.value.trim(), item, [...selectedGroups.value])
   } catch (e) {
     error.value = e instanceof Error ? e.message : t('managerBadJSON')
   }
